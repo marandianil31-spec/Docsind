@@ -1,4 +1,4 @@
-# documaster
+# Docsind
 
 A new Flutter project.
 
