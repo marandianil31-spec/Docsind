@@ -7,7 +7,6 @@ import 'package:image_cropper/image_cropper.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:cross_file/cross_file.dart';
 
 class PassportPhotoScreen extends StatefulWidget {
   const PassportPhotoScreen({super.key});
@@ -17,19 +16,21 @@ class PassportPhotoScreen extends StatefulWidget {
       _PassportPhotoScreenState();
 }
 
-class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
+class _PassportPhotoScreenState
+    extends State<PassportPhotoScreen> {
+
   final ImagePicker _picker = ImagePicker();
 
   CroppedFile? _croppedPhoto;
+
   String _selectedSize = 'Indian Passport';
+
   bool _isProcessing = false;
+
   String? _savedPath;
 
   double get _ratio {
-    if (_selectedSize == '2 x 2 inch') {
-      return 1.0;
-    }
-    return 35 / 45;
+    return _selectedSize == '2 x 2 inch' ? 1.0 : 35 / 45;
   }
 
   int get _photoWidth {
@@ -40,19 +41,33 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
     return _selectedSize == '2 x 2 inch' ? 600 : 531;
   }
 
+  // PICK AND CROP PHOTO
   Future<void> _pickAndCrop(ImageSource source) async {
+    if (_isProcessing) return;
+
+    setState(() {
+      _isProcessing = true;
+      _savedPath = null;
+    });
+
     try {
       final XFile? pickedFile = await _picker.pickImage(
         source: source,
-        imageQuality: 100,
+        imageQuality: 85,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        requestFullMetadata: false,
       );
+
+      if (!mounted) return;
 
       if (pickedFile == null) return;
 
-      setState(() {
-        _isProcessing = true;
-        _savedPath = null;
-      });
+      final File selectedFile = File(pickedFile.path);
+
+      if (!await selectedFile.exists()) {
+        throw Exception('Selected photo file nahi mili.');
+      }
 
       final CroppedFile? croppedFile =
           await ImageCropper().cropImage(
@@ -61,7 +76,8 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
           ratioX: _ratio,
           ratioY: 1,
         ),
-        compressQuality: 100,
+        compressFormat: ImageCompressFormat.jpg,
+        compressQuality: 85,
         uiSettings: [
           AndroidUiSettings(
             toolbarTitle: 'Crop Passport Photo',
@@ -83,11 +99,15 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
       if (croppedFile != null) {
         setState(() {
           _croppedPhoto = croppedFile;
+          _savedPath = null;
         });
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      debugPrint('Passport photo error: $e');
+      debugPrintStack(stackTrace: stackTrace);
+
       if (mounted) {
-        _showMessage('Photo select error: $e');
+        _showMessage('Photo processing error: $e');
       }
     } finally {
       if (mounted) {
@@ -98,6 +118,7 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
     }
   }
 
+  // CREATE PASSPORT PHOTO
   Future<File> _createPassportPhoto() async {
     if (_croppedPhoto == null) {
       throw Exception('Pehle photo select kijiye.');
@@ -126,7 +147,7 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
         await getApplicationDocumentsDirectory();
 
     final saveDirectory = Directory(
-      '${documentsDirectory.path}/DocuMaster/Passport_Photos',
+      '${documentsDirectory.path}/DocsIND/Passport_Photos',
     );
 
     if (!await saveDirectory.exists()) {
@@ -142,13 +163,18 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
     return outputFile;
   }
 
+  // SAVE PHOTO
   Future<void> _savePhoto() async {
     if (_croppedPhoto == null) {
       _showMessage('Pehle photo select kijiye.');
       return;
     }
 
-    setState(() => _isProcessing = true);
+    if (_isProcessing) return;
+
+    setState(() {
+      _isProcessing = true;
+    });
 
     try {
       final file = await _createPassportPhoto();
@@ -166,11 +192,14 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
       }
     } finally {
       if (mounted) {
-        setState(() => _isProcessing = false);
+        setState(() {
+          _isProcessing = false;
+        });
       }
     }
   }
 
+  // SHARE PHOTO
   Future<void> _sharePhoto() async {
     if (_savedPath == null) {
       _showMessage('Pehle photo save kijiye.');
@@ -181,7 +210,7 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(_savedPath!)],
-          text: 'Passport Photo - DocuMaster',
+          text: 'Passport Photo - DocsIND',
         ),
       );
     } catch (e) {
@@ -191,7 +220,10 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
     }
   }
 
+  // MESSAGE
   void _showMessage(String message) {
+    if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
@@ -201,6 +233,7 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF5F8FF),
+
       appBar: AppBar(
         title: const Text(
           'Passport Photo Maker',
@@ -209,12 +242,15 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
         backgroundColor: Colors.white,
         foregroundColor: const Color(0xFF1746A2),
       ),
+
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(18),
+
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+
               const Text(
                 'Create Passport Photo',
                 style: TextStyle(
@@ -223,11 +259,14 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
                   color: Color(0xFF172B4D),
                 ),
               ),
+
               const SizedBox(height: 6),
+
               const Text(
                 'Choose photo size, select your photo and crop it.',
                 style: TextStyle(color: Colors.blueGrey),
               ),
+
               const SizedBox(height: 22),
 
               const Text(
@@ -237,6 +276,7 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
                   fontSize: 16,
                 ),
               ),
+
               const SizedBox(height: 12),
 
               _sizeOption(
@@ -251,7 +291,9 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
                   });
                 },
               ),
+
               const SizedBox(height: 10),
+
               _sizeOption(
                 title: '2 x 2 inch',
                 subtitle: '600 x 600 pixels',
@@ -274,6 +316,7 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
                   fontSize: 16,
                 ),
               ),
+
               const SizedBox(height: 12),
 
               Container(
@@ -286,6 +329,7 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
                     color: const Color(0xFFDCE5F4),
                   ),
                 ),
+
                 child: _croppedPhoto == null
                     ? const Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -310,6 +354,11 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
                         child: Image.file(
                           File(_croppedPhoto!.path),
                           fit: BoxFit.contain,
+                          errorBuilder: (context, error, stackTrace) {
+                            return const Center(
+                              child: Text('Photo preview unavailable'),
+                            );
+                          },
                         ),
                       ),
               ),
@@ -319,12 +368,16 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
               SizedBox(
                 width: double.infinity,
                 height: 52,
+
                 child: ElevatedButton.icon(
                   onPressed: _isProcessing
                       ? null
                       : () => _pickAndCrop(ImageSource.gallery),
+
                   icon: const Icon(Icons.photo_library_outlined),
+
                   label: const Text('Choose from Gallery'),
+
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF2457C5),
                     foregroundColor: Colors.white,
@@ -340,12 +393,16 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
               SizedBox(
                 width: double.infinity,
                 height: 52,
+
                 child: OutlinedButton.icon(
                   onPressed: _isProcessing
                       ? null
                       : () => _pickAndCrop(ImageSource.camera),
+
                   icon: const Icon(Icons.camera_alt_outlined),
+
                   label: const Text('Take Photo'),
+
                   style: OutlinedButton.styleFrom(
                     foregroundColor: const Color(0xFF2457C5),
                     shape: RoundedRectangleBorder(
@@ -360,12 +417,18 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
               SizedBox(
                 width: double.infinity,
                 height: 52,
+
                 child: ElevatedButton.icon(
                   onPressed: _isProcessing ? null : _savePhoto,
+
                   icon: const Icon(Icons.save_alt),
+
                   label: Text(
-                    _isProcessing ? 'Please wait...' : 'Save Passport Photo',
+                    _isProcessing
+                        ? 'Please wait...'
+                        : 'Save Passport Photo',
                   ),
+
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF16A085),
                     foregroundColor: Colors.white,
@@ -381,29 +444,45 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
               SizedBox(
                 width: double.infinity,
                 height: 52,
+
                 child: OutlinedButton.icon(
-                  onPressed: _savedPath == null ? null : _sharePhoto,
+                  onPressed:
+                      _savedPath == null ? null : _sharePhoto,
+
                   icon: const Icon(Icons.share),
+
                   label: const Text('Share Photo'),
                 ),
               ),
+
+              if (_isProcessing) ...[
+                const SizedBox(height: 18),
+                const Center(
+                  child: CircularProgressIndicator(),
+                ),
+              ],
 
               const SizedBox(height: 18),
 
               Container(
                 padding: const EdgeInsets.all(14),
+
                 decoration: BoxDecoration(
                   color: const Color(0xFFEAF1FF),
                   borderRadius: BorderRadius.circular(14),
                 ),
+
                 child: const Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
+
                   children: [
                     Icon(
                       Icons.info_outline,
                       color: Color(0xFF2457C5),
                     ),
+
                     SizedBox(width: 10),
+
                     Expanded(
                       child: Text(
                         'Photo ko official form mein use karne se pehle us form ki photo size, background aur quality requirements zaroor check karein.',
@@ -424,6 +503,7 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
     );
   }
 
+  // PHOTO SIZE OPTION
   Widget _sizeOption({
     required String title,
     required String subtitle,
@@ -431,33 +511,48 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
     required VoidCallback onTap,
   }) {
     return InkWell(
-      onTap: onTap,
+      onTap: _isProcessing ? null : onTap,
+
       borderRadius: BorderRadius.circular(14),
+
       child: Container(
         padding: const EdgeInsets.all(15),
+
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFFEAF1FF) : Colors.white,
+          color: selected
+              ? const Color(0xFFEAF1FF)
+              : Colors.white,
+
           borderRadius: BorderRadius.circular(14),
+
           border: Border.all(
             color: selected
                 ? const Color(0xFF2457C5)
                 : const Color(0xFFE2E9F5),
+
             width: selected ? 1.6 : 1,
           ),
         ),
+
         child: Row(
           children: [
+
             Icon(
               selected
                   ? Icons.radio_button_checked
                   : Icons.radio_button_off,
+
               color: const Color(0xFF2457C5),
             ),
+
             const SizedBox(width: 12),
+
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+
                 children: [
+
                   Text(
                     title,
                     style: const TextStyle(
@@ -465,7 +560,9 @@ class _PassportPhotoScreenState extends State<PassportPhotoScreen> {
                       fontSize: 15,
                     ),
                   ),
+
                   const SizedBox(height: 3),
+
                   Text(
                     subtitle,
                     style: const TextStyle(
