@@ -29,19 +29,51 @@ class _PassportPhotoScreenState
 
   String? _savedPath;
 
-  double get _ratio {
-    return _selectedSize == '2 x 2 inch' ? 1.0 : 35 / 45;
+  double get _ratio =>
+      _selectedSize == '2 x 2 inch' ? 1.0 : 35 / 45;
+
+  int get _photoWidth =>
+      _selectedSize == '2 x 2 inch' ? 600 : 413;
+
+  int get _photoHeight =>
+      _selectedSize == '2 x 2 inch' ? 600 : 531;
+
+  @override
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _recoverLostPhoto();
+    });
   }
 
-  int get _photoWidth {
-    return _selectedSize == '2 x 2 inch' ? 600 : 413;
+  // RECOVER PHOTO AFTER ANDROID RESTARTS ACTIVITY
+  Future<void> _recoverLostPhoto() async {
+    try {
+      final LostDataResponse response =
+          await _picker.retrieveLostData();
+
+      if (response.isEmpty) return;
+
+      final files = response.files;
+
+      if (files != null && files.isNotEmpty) {
+        await _processPickedPhoto(files.first);
+      } else if (response.exception != null) {
+        debugPrint(
+          'Lost photo error: ${response.exception}',
+        );
+
+        if (mounted) {
+          _showMessage('Photo recovery failed.');
+        }
+      }
+    } catch (e) {
+      debugPrint('Recovery error: $e');
+    }
   }
 
-  int get _photoHeight {
-    return _selectedSize == '2 x 2 inch' ? 600 : 531;
-  }
-
-  // PICK AND CROP PHOTO
+  // PICK PHOTO
   Future<void> _pickAndCrop(ImageSource source) async {
     if (_isProcessing) return;
 
@@ -63,10 +95,32 @@ class _PassportPhotoScreenState
 
       if (pickedFile == null) return;
 
-      final File selectedFile = File(pickedFile.path);
+      await _processPickedPhoto(pickedFile);
+    } catch (e, stackTrace) {
+      debugPrint('Picker error: $e');
+      debugPrintStack(stackTrace: stackTrace);
 
-      if (!await selectedFile.exists()) {
-        throw Exception('Selected photo file nahi mili.');
+      if (mounted) {
+        _showMessage('Photo selection error: $e');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isProcessing = false;
+        });
+      }
+    }
+  }
+
+  // PROCESS SELECTED PHOTO
+  Future<void> _processPickedPhoto(XFile pickedFile) async {
+    if (!mounted) return;
+
+    try {
+      final File sourceFile = File(pickedFile.path);
+
+      if (!await sourceFile.exists()) {
+        throw Exception('Selected photo not found.');
       }
 
       final CroppedFile? croppedFile =
@@ -101,19 +155,15 @@ class _PassportPhotoScreenState
           _croppedPhoto = croppedFile;
           _savedPath = null;
         });
+
+        _showMessage('Photo selected successfully.');
       }
     } catch (e, stackTrace) {
-      debugPrint('Passport photo error: $e');
+      debugPrint('Crop error: $e');
       debugPrintStack(stackTrace: stackTrace);
 
       if (mounted) {
         _showMessage('Photo processing error: $e');
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isProcessing = false;
-        });
       }
     }
   }
@@ -185,7 +235,7 @@ class _PassportPhotoScreenState
         _savedPath = file.path;
       });
 
-      _showMessage('Passport photo successfully save ho gayi!');
+      _showMessage('Passport photo successfully saved!');
     } catch (e) {
       if (mounted) {
         _showMessage('Save error: $e');
@@ -220,7 +270,6 @@ class _PassportPhotoScreenState
     }
   }
 
-  // MESSAGE
   void _showMessage(String message) {
     if (!mounted) return;
 
@@ -368,16 +417,12 @@ class _PassportPhotoScreenState
               SizedBox(
                 width: double.infinity,
                 height: 52,
-
                 child: ElevatedButton.icon(
                   onPressed: _isProcessing
                       ? null
                       : () => _pickAndCrop(ImageSource.gallery),
-
                   icon: const Icon(Icons.photo_library_outlined),
-
                   label: const Text('Choose from Gallery'),
-
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF2457C5),
                     foregroundColor: Colors.white,
@@ -393,16 +438,12 @@ class _PassportPhotoScreenState
               SizedBox(
                 width: double.infinity,
                 height: 52,
-
                 child: OutlinedButton.icon(
                   onPressed: _isProcessing
                       ? null
                       : () => _pickAndCrop(ImageSource.camera),
-
                   icon: const Icon(Icons.camera_alt_outlined),
-
                   label: const Text('Take Photo'),
-
                   style: OutlinedButton.styleFrom(
                     foregroundColor: const Color(0xFF2457C5),
                     shape: RoundedRectangleBorder(
@@ -417,18 +458,14 @@ class _PassportPhotoScreenState
               SizedBox(
                 width: double.infinity,
                 height: 52,
-
                 child: ElevatedButton.icon(
                   onPressed: _isProcessing ? null : _savePhoto,
-
                   icon: const Icon(Icons.save_alt),
-
                   label: Text(
                     _isProcessing
                         ? 'Please wait...'
                         : 'Save Passport Photo',
                   ),
-
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF16A085),
                     foregroundColor: Colors.white,
@@ -444,13 +481,9 @@ class _PassportPhotoScreenState
               SizedBox(
                 width: double.infinity,
                 height: 52,
-
                 child: OutlinedButton.icon(
-                  onPressed:
-                      _savedPath == null ? null : _sharePhoto,
-
+                  onPressed: _savedPath == null ? null : _sharePhoto,
                   icon: const Icon(Icons.share),
-
                   label: const Text('Share Photo'),
                 ),
               ),
@@ -466,23 +499,18 @@ class _PassportPhotoScreenState
 
               Container(
                 padding: const EdgeInsets.all(14),
-
                 decoration: BoxDecoration(
                   color: const Color(0xFFEAF1FF),
                   borderRadius: BorderRadius.circular(14),
                 ),
-
                 child: const Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
-
                   children: [
                     Icon(
                       Icons.info_outline,
                       color: Color(0xFF2457C5),
                     ),
-
                     SizedBox(width: 10),
-
                     Expanded(
                       child: Text(
                         'Photo ko official form mein use karne se pehle us form ki photo size, background aur quality requirements zaroor check karein.',
@@ -503,7 +531,6 @@ class _PassportPhotoScreenState
     );
   }
 
-  // PHOTO SIZE OPTION
   Widget _sizeOption({
     required String title,
     required String subtitle,
@@ -512,47 +539,34 @@ class _PassportPhotoScreenState
   }) {
     return InkWell(
       onTap: _isProcessing ? null : onTap,
-
       borderRadius: BorderRadius.circular(14),
-
       child: Container(
         padding: const EdgeInsets.all(15),
-
         decoration: BoxDecoration(
           color: selected
               ? const Color(0xFFEAF1FF)
               : Colors.white,
-
           borderRadius: BorderRadius.circular(14),
-
           border: Border.all(
             color: selected
                 ? const Color(0xFF2457C5)
                 : const Color(0xFFE2E9F5),
-
             width: selected ? 1.6 : 1,
           ),
         ),
-
         child: Row(
           children: [
-
             Icon(
               selected
                   ? Icons.radio_button_checked
                   : Icons.radio_button_off,
-
               color: const Color(0xFF2457C5),
             ),
-
             const SizedBox(width: 12),
-
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-
                 children: [
-
                   Text(
                     title,
                     style: const TextStyle(
@@ -560,9 +574,7 @@ class _PassportPhotoScreenState
                       fontSize: 15,
                     ),
                   ),
-
                   const SizedBox(height: 3),
-
                   Text(
                     subtitle,
                     style: const TextStyle(
